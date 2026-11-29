@@ -66,7 +66,8 @@ public class ParkingClientService {
      * Hint: Call client.onPush(MessageType.SPOT_UPDATED, envelope -> listener.accept(envelope.payloadAs(ParkingSpotDTO.class)));
      */
     public void onSpotUpdated(Consumer<ParkingSpotDTO> listener) {
-        // TODO 3b: Register push listener on EnhancedClient
+        client.onPush(MessageType.SPOT_UPDATED, envelope ->
+                listener.accept(envelope.payloadAs(ParkingSpotDTO.class)));
     }
 
     public void onDisconnected(Consumer<String> callback) {
@@ -78,6 +79,6 @@ public class ParkingClientService {
      * Hint: Call client.disconnect();
      */
     public void disconnect() {
-        // TODO 3c: Disconnect cleanly via EnhancedClient
+        client.disconnect();
     }
 }

@@ -75,6 +75,9 @@ public class SmartCampusServer extends EnhancedServer {
         }
 
         ParkingSpotDTO updated = result.get();
+        // TODO 3a: live push ONLY to clients subscribed to this spot's zone
+        getSessionManager().sendToGroup(updated.zoneName(),
+                MessageEnvelope.push(MessageType.SPOT_UPDATED, updated));
         return MessageEnvelope.ok(request, updated);
     }
 
@@ -101,6 +104,9 @@ public class SmartCampusServer extends EnhancedServer {
         }
 
         ParkingSpotDTO updated = result.get();
+        // TODO 3a: live push ONLY to clients subscribed to this spot's zone
+        getSessionManager().sendToGroup(updated.zoneName(),
+                MessageEnvelope.push(MessageType.SPOT_UPDATED, updated));
         return MessageEnvelope.ok(request, updated);
     }
 
