@@ -14,3 +14,7 @@ pom.xml.versionsBackup
 .DS_Store
 Thumbs.db
 *.log
+
+# IntelliJ machine-specific project files (keep only shared run configurations)
+.idea/*
+!.idea/runConfigurations/
