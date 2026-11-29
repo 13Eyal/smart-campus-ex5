@@ -58,41 +58,27 @@ public class JdbcParkingSpotRepository implements ParkingSpotRepository {
     }
 
     /**
-     * TODO 4: Fix the Race Condition using Optimistic Locking!
+     * TODO 4 (DONE): Race Condition fixed with Optimistic Locking.
      *
-     * Currently, this method uses a vulnerable "Check-Then-Act" pattern:
-     *   1. SELECT status (multiple threads all read 'AVAILABLE' at the same time)
-     *   2. UPDATE without checking status or version (everyone overwrites everyone!)
+     * The previous "Check-Then-Act" version (SELECT, then an unconditional UPDATE) let all
+     * 10 concurrent threads read 'AVAILABLE' and overwrite each other (Lost Update, version 1 -> 11).
      *
-     * Replace the body below with a SINGLE atomic UPDATE statement:
-     *   UPDATE parking_spots
-     *   SET status = 'RESERVED', reserved_by = ?, version = version + 1
+     * Now the check and the state change are ONE atomic conditional UPDATE:
      *   WHERE spot_id = ? AND status = 'AVAILABLE' AND version = ?
-     *
-     * If ps.executeUpdate() == 1 -> return findById(spotId);
-     * Otherwise -> return Optional.empty();
+     * InnoDB takes an exclusive row lock on the primary-key row, so exactly one thread
+     * updates 1 row (version 1 -> 2). The others re-evaluate the WHERE against the
+     * committed row, match 0 rows, and get Optional.empty() (which the server maps to CONFLICT).
      */
     @Override
     public Optional<ParkingSpotDTO> reserveSpot(String spotId, String studentId, int expectedVersion) throws SQLException {
-        // --- VULNERABLE CHECK-THEN-ACT CODE (Replace in TODO 4) ---
-        Optional<ParkingSpotDTO> current = findById(spotId);
-        if (current.isEmpty() || !"AVAILABLE".equals(current.get().status())) {
-            return Optional.empty();
-        }
-
-        // Simulates realistic business logic / network latency to expose the Race Condition
-        try {
-            Thread.sleep(40);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
-        }
-
-        String unsafeSql = "UPDATE parking_spots SET status = 'RESERVED', reserved_by = ?, version = version + 1 "
-                + "WHERE spot_id = ?";
+        String optimisticSql = "UPDATE parking_spots "
+                + "SET status = 'RESERVED', reserved_by = ?, version = version + 1 "
+                + "WHERE spot_id = ? AND status = 'AVAILABLE' AND version = ?";
         try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(unsafeSql)) {
+             PreparedStatement ps = conn.prepareStatement(optimisticSql)) {
             ps.setString(1, studentId);
             ps.setString(2, spotId);
+            ps.setInt(3, expectedVersion);
             int updated = ps.executeUpdate();
             if (updated == 1) {
                 return findById(spotId);
