@@ -61,8 +61,21 @@ public class SmartCampusServer extends EnhancedServer {
      *    b) Return MessageEnvelope.ok(request, updated).
      */
     private MessageEnvelope handleReserveSpot(MessageEnvelope request, ConnectionToClient client) throws Exception {
-        // TODO 1: Replace stub with actual reservation logic
-        return MessageEnvelope.error(request, "TODO 1: handleReserveSpot is not implemented yet");
+        ReserveSpotRequest req = request.payloadAs(ReserveSpotRequest.class);
+        if (req == null || req.spotId() == null || req.studentId() == null) {
+            return MessageEnvelope.badRequest(request, "RESERVE_SPOT requires spotId, studentId and expectedVersion");
+        }
+
+        Optional<ParkingSpotDTO> result =
+                repository.reserveSpot(req.spotId(), req.studentId(), req.expectedVersion());
+        if (result.isEmpty()) {
+            return MessageEnvelope.conflict(request,
+                    "Spot " + req.spotId() + " already reserved or version mismatch (expected version "
+                            + req.expectedVersion() + ")");
+        }
+
+        ParkingSpotDTO updated = result.get();
+        return MessageEnvelope.ok(request, updated);
     }
 
     /**
@@ -76,8 +89,19 @@ public class SmartCampusServer extends EnhancedServer {
      *    b) Return MessageEnvelope.ok(request, updated).
      */
     private MessageEnvelope handleReleaseSpot(MessageEnvelope request, ConnectionToClient client) throws Exception {
-        // TODO 2: Replace stub with actual release logic
-        return MessageEnvelope.error(request, "TODO 2: handleReleaseSpot is not implemented yet");
+        ReleaseSpotRequest req = request.payloadAs(ReleaseSpotRequest.class);
+        if (req == null || req.spotId() == null || req.studentId() == null) {
+            return MessageEnvelope.badRequest(request, "RELEASE_SPOT requires spotId and studentId");
+        }
+
+        Optional<ParkingSpotDTO> result = repository.releaseSpot(req.spotId(), req.studentId());
+        if (result.isEmpty()) {
+            return MessageEnvelope.notFound(request,
+                    "Spot " + req.spotId() + " is not reserved by " + req.studentId());
+        }
+
+        ParkingSpotDTO updated = result.get();
+        return MessageEnvelope.ok(request, updated);
     }
 
     @Override
