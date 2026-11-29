@@ -66,4 +66,23 @@ We ran the stress test several times in a row after the fix. It passed on every 
 
 ## AI Workflow #2 - Negative & Authorization Test Generation (Station 5, Option C)
 
-_See the section below. It was added after the test was generated and verified._
+### Input given to the AI
+`ParkingServerIntegrationTest.java` (tests 01-04, used as a style reference) and `ReleaseSpotRequest.java`.
+
+### Prompt
+> "Write a @Test @Order(5) JUnit 5 method named test05_unauthorizedStudentCannotReleaseOthersSpot for ParkingServerIntegrationTest. Connect two EnhancedClient instances: student S-1001 reserves spot A-01 (version 1) expecting ResponseStatus.OK, then student S-2002 attempts to release A-01 expecting ResponseStatus.NOT_FOUND. Finally assert via repository.findById("A-01") that status remains RESERVED by S-1001."
+
+### What the AI generated
+A test that follows the suite's existing conventions (`TEST_PORT`, `sendRequestSync(..., 5)`, `try/finally` disconnect):
+1. `owner` (S-1001) reserves `A-01` with version 1 and gets `OK`, `reservedBy = S-1001`, `version = 2`.
+2. `intruder` (S-2002) sends `RELEASE_SPOT(A-01, S-2002)` and gets `NOT_FOUND`. The SQL `... AND reserved_by = ?` matches 0 rows.
+3. `repository.findById("A-01")` shows the row is still `RESERVED` by `S-1001`.
+
+### Our refinements (human review of the AI output)
+- We added `assertEquals(2, version)` after the attack. A rejected release must not bump the optimistic-lock version, because a silent version bump would make the owner's next versioned request fail.
+- We added `assertNotNull(errorMessage)`, so the rejection explains why it failed.
+- We added a positive control at the end: the rightful owner can still release the spot (`OK` -> `AVAILABLE`). This proves the server blocks only the unauthorized student, not every release.
+
+### Empirical verification
+- The full suite passes: `ParkingServerIntegrationTest` **5/5**, `ParkingClientServiceTest` 1/1, `OcsfPlusFrameworkTest` 1/1.
+- **Mutation check (proving the test can fail):** we temporarily weakened `releaseSpot` to `... AND (reserved_by = ? OR 1=1)`, which means anyone can release anyone's spot. test05 then **failed** with `Unauthorized release must be rejected with NOT_FOUND ==> expected: <NOT_FOUND> but was: <OK>`. After we restored the real code, it passed again. So the AI-generated test really guards the authorization rule. It is not a test that passes no matter what.

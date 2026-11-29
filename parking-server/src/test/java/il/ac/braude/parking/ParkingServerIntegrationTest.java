@@ -263,4 +263,60 @@ class ParkingServerIntegrationTest {
     //   3. Verify via repository.findById("A-01") that status is still "RESERVED" by "S-1001".
     // Paste and run your AI-generated test method right here!
     // =========================================================================
+
+    /**
+     * TODO 5 (AI-generated negative / authorization test, reviewed and refined by the team).
+     * A student must NOT be able to release a spot that another student reserved.
+     */
+    @Test
+    @Order(5)
+    void test05_unauthorizedStudentCannotReleaseOthersSpot() throws Exception {
+        EnhancedClient owner = new EnhancedClient("localhost", TEST_PORT);    // student S-1001
+        EnhancedClient intruder = new EnhancedClient("localhost", TEST_PORT); // student S-2002
+        try {
+            owner.connect();
+            intruder.connect();
+
+            // 1. S-1001 reserves A-01 with the current version (1) -> OK
+            MessageEnvelope reserveResp = owner.sendRequestSync(
+                    MessageType.RESERVE_SPOT,
+                    new ReserveSpotRequest("A-01", "S-1001", 1),
+                    5
+            );
+            assertEquals(ResponseStatus.OK, reserveResp.getStatus(),
+                    "Owner reservation should succeed. Actual error: " + reserveResp.getErrorMessage());
+            ParkingSpotDTO reserved = reserveResp.payloadAs(ParkingSpotDTO.class);
+            assertEquals("S-1001", reserved.reservedBy());
+            assertEquals(2, reserved.version());
+
+            // 2. S-2002 tries to release S-1001's spot -> NOT_FOUND (no row matches reserved_by = 'S-2002')
+            MessageEnvelope releaseResp = intruder.sendRequestSync(
+                    MessageType.RELEASE_SPOT,
+                    new ReleaseSpotRequest("A-01", "S-2002"),
+                    5
+            );
+            assertEquals(ResponseStatus.NOT_FOUND, releaseResp.getStatus(),
+                    "Unauthorized release must be rejected with NOT_FOUND");
+            assertNotNull(releaseResp.getErrorMessage(), "Rejection should explain why");
+
+            // 3. MySQL state is untouched: still RESERVED by S-1001, version NOT incremented
+            Optional<ParkingSpotDTO> afterAttack = repository.findById("A-01");
+            assertTrue(afterAttack.isPresent());
+            assertEquals("RESERVED", afterAttack.get().status(), "Spot must remain RESERVED");
+            assertEquals("S-1001", afterAttack.get().reservedBy(), "Spot must still belong to S-1001");
+            assertEquals(2, afterAttack.get().version(), "A rejected release must not bump the version");
+
+            // 4. Sanity check: the rightful owner CAN still release it
+            MessageEnvelope ownerRelease = owner.sendRequestSync(
+                    MessageType.RELEASE_SPOT,
+                    new ReleaseSpotRequest("A-01", "S-1001"),
+                    5
+            );
+            assertEquals(ResponseStatus.OK, ownerRelease.getStatus(), "Owner must be able to release own spot");
+            assertEquals("AVAILABLE", ownerRelease.payloadAs(ParkingSpotDTO.class).status());
+        } finally {
+            owner.disconnect();
+            intruder.disconnect();
+        }
+    }
 }
