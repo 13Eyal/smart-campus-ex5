@@ -2,7 +2,7 @@
 
 ## Team Details
 * **Student 1:** Eyal Hirsch
-* **Student 2:** Or {{OR_LAST_NAME}}
+* **Student 2:** Or Elimelech
 * **Course:** 61756 - Software Engineering Methods, Braude College of Engineering, Karmiel
 * _Student ID numbers appear only in the Moodle submission document, not in this public repository._
 
